@@ -63,5 +63,5 @@ Next:
 
 - Auto-terminate that runs on the pod itself (the current timer lives on your computer and stops when it sleeps).
 - A RunPod network volume so a new pod skips the 77 GB download (bills ~$0.07/GB/month, pins a datacenter).
-- Measure the RTX 4080 / 4080 SUPER fallbacks (estimate 85-100 tok/s; unmeasured).
+- Measure the RTX 4080 SUPER fallback (estimate 85-100 tok/s; unmeasured).
 - Strata's `"anthropic_thinking": "on_request"` for Claude Code helper calls (one side call spent 2,192 tokens).

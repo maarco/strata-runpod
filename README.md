@@ -36,7 +36,7 @@ strata-off               # stop paying
 | `strata-on` | reuse a running pod, restart a stopped one, or rent a new one; caps memory, arms auto-terminate, waits, smoke-tests. In a terminal it shows one live line per GPU while it hunts and a spinner while the model downloads |
 | `strata-on --context 64k` | context size: `64k`, `128k` (default), `256k`, a token count, or `auto` (Strata picks) |
 | `strata-on --hours 8` | auto-terminate after 8 h (default 3) |
-| `strata-on --cards "NVIDIA GeForce RTX 4080"` | which GPUs to try (default: 5080, 4080 SUPER, 4080, all 16 GB) |
+| `strata-on --cards "NVIDIA GeForce RTX 4090"` | which GPUs to try, as RunPod names them (default: 5080 and 4080 SUPER, both 16 GB) |
 | `strata-on --engine vllm` | several users at once: vLLM on 2x RTX PRO 6000 (~$3.38/hr; built, not yet run on a real pod: see ROADMAP.md) |
 | `strata-cc [claude args]` | Claude Code against the pod |
 | `strata-codex [codex args]` | Codex CLI against the pod |
@@ -113,6 +113,7 @@ bash tests/test_install.sh
 bash tests/test_payload.sh         # the real RunPod create request per profile (dry run)
 bash tests/test_ttl.sh             # auto-terminate timers (real processes that only sleep)
 bash tests/test_live.sh            # the live hunt board, on a pseudo-terminal (a stub hunt)
+bash tests/test_hunt.sh            # a hunt stops (and drops a late catch) once its strata-on has ended
 bash tests/test-runpod-ssh-target.sh
 ```
 

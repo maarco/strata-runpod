@@ -76,7 +76,7 @@ EOF
 out=$("$POD" on 2>&1); rc=$?
 echo "$out" | tail -4 | sed 's/^/    | /'
 check "exit 0" '[ $rc = 0 ]'
-check "hunted the three 16GB cards" 'grep -q "cards=NVIDIA GeForce RTX 5080|NVIDIA GeForce RTX 4080 SUPER|NVIDIA GeForce RTX 4080" "$STUB/hunt.log"'
+check "hunted the two 16GB cards RunPod has" 'grep -qx "cards=NVIDIA GeForce RTX 5080|NVIDIA GeForce RTX 4080 SUPER" "$STUB/hunt.log"'
 check "hunt used the strata profile" 'grep -q "PROFILE=strata" "$STUB/hunt.log"'
 check "hunt asks every 5 s" 'grep -qx -- "args=--yes --interval 5 --deadline 30" "$STUB/hunt.log"'
 check "pod env has FAMILY, MODEL=IQ3_XXS and the key" 'grep -q "POD_ENV=FAMILY=qwen,MODEL=IQ3_XXS,API_KEY=" "$STUB/hunt.log"'
@@ -172,11 +172,11 @@ routes <<EOF
  "GET fake123.strata.test/v1/models": [$LOADED],
  "POST fake123.strata.test/v1/messages": [$MSG_OK]}
 EOF
-out=$("$POD" on --hours 1.5 --model IQ3_S --cards "NVIDIA GeForce RTX 4080" 2>&1); rc=$?
+out=$("$POD" on --hours 1.5 --model IQ3_S --cards "NVIDIA GeForce RTX 4090" 2>&1); rc=$?
 check "exit 0" '[ $rc = 0 ]'
 check "ttl 1.5h" 'grep -qx "fake123 1.5" "$STUB/ttl.log"'
 check "model IQ3_S in pod env" 'grep -q "MODEL=IQ3_S," "$STUB/hunt.log"'
-check "only the named card" 'grep -qx "cards=NVIDIA GeForce RTX 4080" "$STUB/hunt.log"'
+check "only the named card" 'grep -qx "cards=NVIDIA GeForce RTX 4090" "$STUB/hunt.log"'
 
 echo "== T8: strata-on: server never loads within the timeout -> non-zero, pod kept, says how to stop it"
 setup
@@ -428,7 +428,7 @@ check "no hunt" '[ ! -f "$STUB/hunt.log" ]'
 
 pod_file() { mkdir -p "$STRATA_CONF_DIR/pods"; echo "{\"pod_id\":\"$2\"}" > "$STRATA_CONF_DIR/pods/$1.json"; }
 LOADED456='{"code":200,"body":{"data":[{"id":"qwen3.8-flash-next-iq3_xxs","status":{"value":"loaded"},"meta":{"n_ctx":131072}}]}}'
-POD456='{"code":200,"body":{"id":"fake456","status":"RUNNING","cost":0.27,"gpu":{"id":"NVIDIA GeForce RTX 4080","memory":64},"env":{"FAMILY":"qwen","MODEL":"IQ3_XXS","API_KEY":"k","CONTEXT":"128k"}}}'
+POD456='{"code":200,"body":{"id":"fake456","status":"RUNNING","cost":0.27,"gpu":{"id":"NVIDIA GeForce RTX 4080 SUPER","memory":64},"env":{"FAMILY":"qwen","MODEL":"IQ3_XXS","API_KEY":"k","CONTEXT":"128k"}}}'
 
 echo "== T30: a legacy state.json becomes pod 1"
 setup
@@ -576,7 +576,7 @@ cat <<'J'
  {"name": "1", "pod_id": "fake123", "status": "RUNNING", "gpu": "NVIDIA GeForce RTX 5080", "cost": 0.39, "ttl_until": "2026-11-18 23:52",
   "model": "qwen3.8-flash-next-iq3_xxs", "ctx": 131072, "loaded": true, "live_state": "decoding", "live_tok_s": 121.5, "progress": "",
   "base_url": "https://fake123.strata.test"},
- {"name": "2", "pod_id": "fake456", "status": "RUNNING", "gpu": "NVIDIA GeForce RTX 4080", "cost": 0.27, "ttl_until": "2026-11-19 01:00",
+ {"name": "2", "pod_id": "fake456", "status": "RUNNING", "gpu": "NVIDIA GeForce RTX 4080 SUPER", "cost": 0.27, "ttl_until": "2026-11-19 01:00",
   "model": "", "ctx": null, "loaded": false, "live_state": "", "live_tok_s": null, "progress": "Downloading the model files: 30.1 of 76.7 GB",
   "base_url": "https://fake456.strata.test"}]}
 J

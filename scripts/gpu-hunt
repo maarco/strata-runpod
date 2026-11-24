@@ -62,9 +62,17 @@ if [[ "$ASSUME_YES" != "true" ]]; then
 fi
 
 body="$(runtime_file "runpod-hunt-response$tag.json")"
+# a hunt started by gpu-hunt-many ignores Ctrl-C (background jobs of a script do), so it checks that
+# gpu-hunt-many is still there: once it is gone nobody would take a pod this hunt caught
+parent=$PPID
+parent_gone() { [[ -n "$won_dir" ]] && ! kill -0 "$parent" 2>/dev/null; }
 for (( i=1; i<=attempts; i++ )); do
   if [[ -n "$won_dir" && -d "$won_dir" ]]; then
     printf '\n  another hunt already caught a pod; stopping\n' >&2
+    exit 0
+  fi
+  if parent_gone; then
+    printf '\n  the strata-on that started this hunt has ended; stopping\n' >&2
     exit 0
   fi
   # the api answers 500 for "no capacity", so a failed curl is expected here
@@ -78,6 +86,12 @@ except Exception:
     sys.exit(1)
 print(d.get('id',''))
 " "$body" 2>/dev/null || true)"
+    if [[ -n "$id" ]] && parent_gone; then
+      printf '\n  caught pod %s after the strata-on that asked for it ended; deleting it\n' "$id" >&2
+      runpod_api DELETE "/pods/$id" >/dev/null 2>&1 \
+        || printf '✖ FAILED to delete pod %s — run scripts/gpu-reap\n' "$id" >&2
+      exit 0
+    fi
     if [[ -n "$id" && -n "$won_dir" ]] && ! mkdir "$won_dir" 2>/dev/null; then
       printf '\n  lost the race; deleting my extra pod %s\n' "$id" >&2
       runpod_api DELETE "/pods/$id" >/dev/null 2>&1 \
