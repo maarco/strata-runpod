@@ -13,8 +13,8 @@ pty() { if script -q /dev/null true </dev/null >/dev/null 2>&1; then TERM=xterm 
 T="$(mktemp -d "${STRATA_TEST_TMP:-$ROOT/.test-tmp}.live.XXXXXX")"
 ESC=$(printf '\033')
 
-# a copy of gpu-hunt-many with a stub gpu-hunt: card A misses twice then catches pod fakepod, card B misses until
-# A has won, then stops (as the real one does)
+# a copy of gpu-hunt-many with a stub gpu-hunt: card A misses twice then catches pod fakepod, card B is rate-limited
+# (429) until A has won, then stops (as the real one does)
 mkdir -p "$T/scripts/lib"
 cp "$ROOT/scripts/gpu-hunt-many" "$T/scripts/"; cp "$ROOT/scripts/lib/common.sh" "$ROOT/scripts/lib/live.sh" "$T/scripts/lib/"
 cat > "$T/scripts/gpu-hunt" <<'EOF'
@@ -31,7 +31,9 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
     printf '{\n    "id": "fakepod"\n}\n'
     exit 0
   fi
-  printf '\r  [%s/60] no capacity — 400 There are no longer any instances available        ' "$i" >&2
+  if [ "$RUNPOD_GPU_TYPE_ID" = "NVIDIA GeForce Card B" ]; then why="429 Too Many Requests"
+  else why="400 There are no longer any instances available"; fi
+  printf '\r  [%s/60] no capacity — %s        ' "$i" "$why" >&2
   sleep 1.2
 done
 exit 1
@@ -41,7 +43,8 @@ chmod +x "$T/scripts/"*
 echo "== B1: on a terminal: a spinner, one line per card, the catch, no log-file lines"
 out=$(pty "$T/scripts/gpu-hunt-many" "NVIDIA GeForce Card A|NVIDIA GeForce Card B" --yes 2>&1)
 check "spinner header" 'echo "$out" | grep -q "⠋ hunting a GPU  00:0"'
-check "a try line per card, reason cut short" 'echo "$out" | grep -q "Card A  try 2/60  no capacity yet" && echo "$out" | grep -q "Card B  try 2/60  no capacity yet"'
+check "a plain miss reads no capacity yet" 'echo "$out" | grep -q "Card A  try 2/60  no capacity yet"'
+check "any other answer shows as is (a 429)" 'echo "$out" | grep -q "Card B  try 2/60  429 Too Many Requests"'
 check "the winner shows its catch" 'echo "$out" | grep -q "Card A  ✔ caught capacity after 3 attempt(s): fakepod"'
 check "the other card ends stopped" 'echo "$out" | grep -q "Card B  another hunt already caught a pod; stopping"'
 check "redrawn in place (cursor up 3 lines)" 'echo "$out" | grep -q "${ESC}\[3A"'

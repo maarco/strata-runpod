@@ -210,9 +210,12 @@ hunt() {   # rent a pod; prints the pod id
   fi
   local result="$LCR/.runtime/strata-$PNAME-create.json"
   rm -f "$result"
+  # one create request per card every 5 s: a freed card goes to whoever asks first. RunPod's REST quota is
+  # 180/min and 7200/h per account (RateLimit-Policy header, 2026-11-23); 3 cards at 5 s use 36/min, 2160/h.
+  # A 429 is retried like "no capacity", never fatal.
   if ! ( cd "$LCR" && PROFILE="$profile" INSTANCE_NAME="strata-$PNAME" HUNT_RUN="$PNAME" HUNT_RESULT_FILE="$result" \
          RUNPOD_POD_ENV="$pod_env" RUNPOD_CMD_JSON="$cmd_json" \
-         scripts/gpu-hunt-many "$cards" --yes --interval 30 --deadline "$deadline" ) >&2; then
+         scripts/gpu-hunt-many "$cards" --yes --interval 5 --deadline "$deadline" ) >&2; then
     die "no GPU caught within ${deadline} min; nothing billed. Try again, or add cards with --cards"
   fi
   python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$result"

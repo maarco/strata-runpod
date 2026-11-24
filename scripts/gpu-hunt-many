@@ -39,7 +39,10 @@ card_state() {   # card_state LOG: the hunt's newest line (gpu-hunt redraws its 
   [[ -n "$s" ]] || s="$(tail -c 600 "$1" 2>/dev/null | tr '\r' '\n' | sed '/^[[:space:]]*$/d' | tail -n 1)"
   s="$(printf '%s' "$s" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
   case "$s" in
-    \[*\]\ no\ capacity*) t="${s%%]*}"; s="try ${t#[}  no capacity yet" ;;
+    # RunPod's "no longer any instances" is the plain miss; any other retried answer (a 429, a 500) is shown as is
+    \[*\]\ no\ capacity*) t="${s%%]*}"; r="${s#*— }"
+      if [[ "$r" == "$s" || "$s" == *"no longer any instances"* ]]; then r="no capacity yet"; fi
+      s="try ${t#[}  $r" ;;
     *NOTE:*|"") s="starting" ;;
   esac
   printf '%s' "$s"
