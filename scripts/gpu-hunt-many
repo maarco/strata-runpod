@@ -8,6 +8,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/scripts/lib/common.sh"
+source "$ROOT_DIR/scripts/lib/live.sh"
 
 [[ $# -ge 1 ]] || die "usage: scripts/gpu-hunt-many \"GPU A|GPU B\" [gpu-hunt flags]"
 IFS='|' read -r -a gpus <<< "$1"
@@ -21,15 +22,64 @@ export HUNT_WON_DIR HUNT_RESULT_FILE
 rm -f "$HUNT_RESULT_FILE"
 rmdir "$HUNT_WON_DIR" 2>/dev/null || true
 
-pids=()
+pids=(); logs=(); cards=()
 for g in "${gpus[@]}"; do
   g="$(printf '%s' "$g" | sed 's/^ *//; s/ *$//')"
   tag="$(printf '%s' "$g" | tr -cs 'A-Za-z0-9' '-' | tr 'A-Z' 'a-z')"
-  RUNPOD_GPU_TYPE_ID="$g" HUNT_TAG="$tag$run" "$ROOT_DIR/scripts/gpu-hunt" "$@" \
-    > "$(runtime_file "hunt$run-$tag.log")" 2>&1 &
-  pids+=("$!")
-  info "hunting $g (log: .runtime/hunt$run-$tag.log)"
+  log="$(runtime_file "hunt$run-$tag.log")"
+  RUNPOD_GPU_TYPE_ID="$g" HUNT_TAG="$tag$run" "$ROOT_DIR/scripts/gpu-hunt" "$@" > "$log" 2>&1 &
+  pids+=("$!"); logs+=("$log"); cards+=("$g")
+  live_ok || info "hunting $g (log: .runtime/hunt$run-$tag.log)"
 done
+
+card_state() {   # card_state LOG: the hunt's newest line (gpu-hunt redraws its try line with \r), shortened
+  local s t
+  # the winner prints its pod JSON after the catch line, so look for that line first
+  s="$(tr '\r' '\n' < "$1" 2>/dev/null | grep -a 'caught capacity' | tail -n 1)" || true
+  [[ -n "$s" ]] || s="$(tail -c 600 "$1" 2>/dev/null | tr '\r' '\n' | sed '/^[[:space:]]*$/d' | tail -n 1)"
+  s="$(printf '%s' "$s" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  case "$s" in
+    \[*\]\ no\ capacity*) t="${s%%]*}"; s="try ${t#[}  no capacity yet" ;;
+    *NOTE:*|"") s="starting" ;;
+  esac
+  printf '%s' "$s"
+}
+
+# on a terminal: a spinner over one line per card with its latest try, redrawn until every hunt has ended.
+# logs refresh once a second, the spinner five times a second.
+board() {
+  local n=${#pids[@]} i p w=0 frame=0 alive label color text states=()
+  for i in "${!cards[@]}"; do label="${cards[i]#NVIDIA }"; label="${label#GeForce }"; if (( ${#label} > w )); then w=${#label}; fi; done
+  while :; do
+    alive=0
+    for p in "${pids[@]}"; do if kill -0 "$p" 2>/dev/null; then alive=1; fi; done
+    if (( frame % 5 == 0 || ! alive )); then
+      for i in "${!logs[@]}"; do
+        states[i]="$(card_state "${logs[i]}")"
+        if [[ -d "$HUNT_WON_DIR" && "${states[i]}" != *caught* ]] && kill -0 "${pids[i]}" 2>/dev/null; then
+          states[i]="stopping: another card was caught"
+        fi
+      done
+    fi
+    if (( frame )); then printf '\033[%dA' "$(( n + 1 ))" >&2; fi
+    if (( alive )); then
+      live_line "hunting a GPU  $(live_mmss "$SECONDS")   billing starts only when one is caught"
+    else
+      live_cols; printf '\r\033[K  hunted for %s' "$(live_mmss "$SECONDS")" >&2
+    fi
+    printf '\n' >&2
+    for i in "${!cards[@]}"; do
+      label="${cards[i]#NVIDIA }"; label="${label#GeForce }"
+      case "${states[i]}" in ✔*|*caught\ capacity*) color=32 ;; ✖*) color=31 ;; *) color=2 ;; esac
+      text="$(printf '  %-*s  %s' "$w" "$label" "${states[i]}")"
+      printf '\r\033[K\033[%sm%s\033[0m\n' "$color" "${text:0:LIVE_COLS - 1}" >&2
+    done
+    (( alive )) || break
+    frame=$(( frame + 1 ))
+    sleep 0.2
+  done
+}
+if live_ok; then board; fi
 
 for p in "${pids[@]}"; do wait "$p" || true; done
 

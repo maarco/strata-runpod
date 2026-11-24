@@ -33,7 +33,7 @@ strata-off               # stop paying
 | command | what it does |
 |---|---|
 | `strata-pod setup` | store your RunPod key in `~/.config/strata-runpod/runpod.env` (mode 600) and check it |
-| `strata-on` | reuse a running pod, restart a stopped one, or rent a new one; caps memory, arms auto-terminate, waits, smoke-tests |
+| `strata-on` | reuse a running pod, restart a stopped one, or rent a new one; caps memory, arms auto-terminate, waits, smoke-tests. In a terminal it shows one live line per GPU while it hunts and a spinner while the model downloads |
 | `strata-on --context 64k` | context size: `64k`, `128k` (default), `256k`, a token count, or `auto` (Strata picks) |
 | `strata-on --hours 8` | auto-terminate after 8 h (default 3) |
 | `strata-on --cards "NVIDIA GeForce RTX 4080"` | which GPUs to try (default: 5080, 4080 SUPER, 4080, all 16 GB) |
@@ -112,6 +112,7 @@ bash tests/test_strata_pod.sh      # offline: a fake RunPod/Strata, nothing can 
 bash tests/test_install.sh
 bash tests/test_payload.sh         # the real RunPod create request per profile (dry run)
 bash tests/test_ttl.sh             # auto-terminate timers (real processes that only sleep)
+bash tests/test_live.sh            # the live hunt board, on a pseudo-terminal (a stub hunt)
 bash tests/test-runpod-ssh-target.sh
 ```
 

@@ -724,6 +724,39 @@ check "on: ttl 1h" 'grep -qx "fake456 1" "$STUB/ttl.log"'
 "$POD" off --keep --name 2 >/dev/null 2>&1 || true
 check "off --keep --name 2 targeted pod 2" 'calls | grep "/action" | grep -q stop'
 
+echo "== T53: strata-on on a terminal: a spinner line carries the download; only a new step stays on screen"
+# a pseudo-terminal: BSD script on macOS, util-linux script on Linux
+pty() { if script -q /dev/null true </dev/null >/dev/null 2>&1; then TERM=xterm script -q /dev/null "$@" </dev/null
+        else TERM=xterm script -qec "$(printf '%q ' "$@")" /dev/null </dev/null; fi; }
+setup
+export STRATA_POLL_S=1 STRATA_READY_TIMEOUT_S=60
+log() { printf '{"code":200,"body":"data: {\\"line\\":\\"%s\\"}\\n"}' "$1"; }
+routes <<EOF
+{"GET rp.test/v2/pods/fake123": [$POD_RUNNING],
+ "PATCH rp.test/v2/pods/fake123": [$POD_RUNNING],
+ "GET rp.test/v2/pods/fake123/logs": [$(log "Downloading the model files: 10.0 of 76.7 GB"), $(log "Downloading the model files: 20.0 of 76.7 GB"), $(log "Loading the model")],
+ "GET fake123.strata.test/v1/models": [{"code":502,"body":"bad gateway"}, {"code":502,"body":"bad gateway"}, {"code":502,"body":"bad gateway"}, $LOADED],
+ "POST fake123.strata.test/v1/messages": [$MSG_OK]}
+EOF
+out=$(pty "$POD" on 2>&1)
+check "reached ready" 'echo "$out" | grep -q "ready: qwen3.8-flash-next"'
+check "spinner frames drawn" 'echo "$out" | grep -q "⠋"'
+check "spinner line shows the newer download figure" 'echo "$out" | grep -q "  Downloading the model files: 20.0 of 76.7 GB"'
+check "the first download line stays on screen" 'echo "$out" | grep -qE "[0-9]{2}:[0-9]{2} Downloading the model files: 10.0"'
+check "the same step is not printed again" '! echo "$out" | grep -qE "[0-9]{2}:[0-9]{2} Downloading the model files: 20.0"'
+check "a new step stays on screen" 'echo "$out" | grep -qE "[0-9]{2}:[0-9]{2} Loading the model"'
+setup
+routes <<EOF
+{"GET rp.test/v2/pods/fake123": [$POD_RUNNING],
+ "PATCH rp.test/v2/pods/fake123": [$POD_RUNNING],
+ "GET rp.test/v2/pods/fake123/logs": [$(log "Downloading the model files: 10.0 of 76.7 GB")],
+ "GET fake123.strata.test/v1/models": [{"code":502,"body":"bad gateway"}, $LOADED],
+ "POST fake123.strata.test/v1/messages": [$MSG_OK]}
+EOF
+out=$("$POD" on 2>&1)
+ESC=$(printf '\033')
+check "off a terminal: plain lines, no terminal codes" 'echo "$out" | grep -q "ready:" && [[ "$out" != *"$ESC"* ]]'
+
 python3 -c 'import glob,shutil,sys; [shutil.rmtree(d) for d in glob.glob(sys.argv[1] + "/t.*")]' "$WORK"
 echo
 echo "passed $passes, failed $fails"

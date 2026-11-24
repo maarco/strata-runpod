@@ -43,6 +43,8 @@ DEFAULT_CONTEXT="128k"
 VLLM_CARDS="NVIDIA RTX PRO 6000 Blackwell Server Edition"
 
 say()  { printf '%s\n' "$*" >&2; }
+# shellcheck source=../scripts/lib/live.sh
+source "$REPO/scripts/lib/live.sh"
 die()  { printf 'strata: %s\n' "$*" >&2; exit 1; }
 
 mkdir -p "$CONF/pods"; chmod 700 "$CONF"
@@ -225,24 +227,41 @@ lines=[l.strip() for l in lines if keep.search(l) and "high memory" not in l]
 print(lines[-1] if lines else "")' 2>/dev/null || true
 }
 
+pause() {   # pause SECONDS TEXT: sleep; on a terminal a spinner line with the elapsed wait and TEXT keeps moving
+  local i
+  if live_ok; then
+    for (( i = 0; i < $1 * 5; i++ )); do live_line "$(live_mmss $(( SECONDS - WAIT_T0 )))  $2"; sleep 0.2; done
+  else
+    sleep "$1"
+  fi
+}
+
 wait_ready() {
   local start now last="" p
-  start="$(date +%s)"
+  start="$(date +%s)"; WAIT_T0=$SECONDS
   while :; do
     HTTP_MAX_TIME=15 st GET /v1/models
     if ok && [[ "$(json "$IS_LOADED")" == True ]]; then
+      live_clear
       MODEL_ID="$(json 'd["data"][0]["id"]')"; CTX="$(json "$CTX_OF")"
       return 0
     fi
     now="$(date +%s)"
     if (( now - start >= READY_TIMEOUT_S )); then
+      live_clear
       say "Strata on pod $POD is not ready after $(( (now - start) / 60 )) min (HTTP $HTTP_CODE). The pod is still billing."
       say "  look: strata-status / strata-logs      stop it: strata-off"
       return 1
     fi
     p="$(last_progress)"
-    if [[ -n "$p" && "$p" != "$last" ]]; then say "  $(date +%H:%M) $p"; last="$p"; fi
-    sleep "$POLL_S"
+    if live_ok; then
+      # a terminal: the spinner line shows the newest log line; a new step (its first word changes) stays above it
+      if [[ -n "$p" && "${p%% *}" != "${last%% *}" ]]; then live_clear; say "  $(date +%H:%M) $p"; fi
+    elif [[ -n "$p" && "$p" != "$last" ]]; then
+      say "  $(date +%H:%M) $p"
+    fi
+    if [[ -n "$p" ]]; then last="$p"; fi
+    pause "$POLL_S" "${last:-starting the container}"
   done
 }
 
