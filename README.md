@@ -61,6 +61,8 @@ strata-off --all
 
 One pod serves one request at a time (Strata's drafter), so give each busy Claude Code session its own pod.
 
+New pods use Strata 0.2.28. Existing running or stopped pods keep their original image; starting them again does not upgrade it. A new pod has a fresh model download. If you bring an older `/data` volume to the new image, check [Strata’s Docker upgrade notes](https://github.com/Niko1221/Strata/blob/v0.2.28/docs/DOCKER.md#from-the-older-image) before allowing a new download.
+
 ### Other apps
 
 `strata-env` prints:

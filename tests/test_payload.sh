@@ -11,7 +11,7 @@ ok() { printf '%s' "$J" | python3 -c "import json,sys;d=json.load(sys.stdin);sys
 
 echo "== P1: strata profile"
 J=$(dry PROFILE=strata RUNPOD_POD_ENV="FAMILY=qwen,MODEL=IQ3_XXS,API_KEY=k,CONTEXT=128k")
-check "image ghcr strata" 'ok "d[\"image\"] == \"ghcr.io/niko1221/strata:0.2.16-cuda13\""'
+check "image ghcr strata" 'ok "d[\"image\"] == \"ghcr.io/niko1221/strata:0.2.28-cuda13\""'
 check "one 5080, >=64 GB RAM, cuda >=13" 'ok "d[\"gpu\"] == {\"id\": \"NVIDIA GeForce RTX 5080\", \"count\": 1, \"minRamPerGpu\": 64, \"minCudaVersion\": \"13.0\"}"'
 check "port 8080, /data volume" 'ok "d[\"ports\"] == [\"8080/http\"] and d[\"mounts\"][\"persistent\"][\"path\"] == \"/data\""'
 check "no start command (the image runs strata itself)" 'ok "\"entrypoint\" not in d and \"cmd\" not in d"'
